@@ -125,31 +125,49 @@ GRUBEOF
 sed -i "s/__LUKS_UUID__/${LUKS_UUID}/" /etc/default/grub
 
 # ---- Tema visual de GRUB (opcional) ----
+# El tema va en /boot (partición EFI sin cifrar): GRUB no puede leer la
+# raíz LUKS, así que en /usr/share/grub/themes no lo vería nunca.
+# Se copia a mano con cp -r: el install.sh del tema usa cp -a + errexit
+# y se corta a medias en FAT32.
 echo
 read -rp "¿Instalar un tema visual para GRUB (Particle-window)? [s/N]: " GRUB_THEME_YN
 if [[ "$GRUB_THEME_YN" =~ ^[sS]$ ]]; then
-    read -rp "Resolución de tu pantalla para el tema (ej: 2560x1440, o 'auto'): " GRUB_RES
+    read -rp "Resolución de tu pantalla (ej: 1920x1080, 2560x1440, 3840x2160, o 'auto'): " GRUB_RES
     GRUB_RES="${GRUB_RES:-auto}"
 
-    # Mapear resolución a la opción -s del instalador del tema (acepta
-    # 2k/4k/etc; si no coincide con nada conocido, usa "2k" por defecto)
     case "$GRUB_RES" in
-        *3840*|*4k*|*4K*) THEME_SIZE="4k" ;;
-        *) THEME_SIZE="2k" ;;
+        *3840*|*4k*|*4K*) THEME_SIZE="4k";    FONT_SIZE=32 ;;
+        *2560*|*1440*|*2k*|*2K*) THEME_SIZE="2k"; FONT_SIZE=24 ;;
+        *) THEME_SIZE="1080p"; FONT_SIZE=16 ;;
     esac
 
-    sed -i "s/^GRUB_GFXMODE=auto/GRUB_GFXMODE=${GRUB_RES},auto/" /etc/default/grub
-    cat >> /etc/default/grub << EOF
+    THEME_DIR="/boot/grub/themes/Particle-window"
+    SRC="/tmp/particle-theme"
+    rm -rf "$SRC" "$THEME_DIR"
+    if git clone --depth 1 https://github.com/yeyushengfan258/Particle-grub-theme.git "$SRC"; then
+        mkdir -p "$THEME_DIR"
+        # Solo la fuente que usa este tamaño: grub-mkconfig mete un loadfont
+        # por cada .pf2 de la carpeta, y cargar ~13 MB de fuentes ralentiza GRUB.
+        cp "$SRC/common/unifont-${FONT_SIZE}.pf2"                          "$THEME_DIR/"
+        cp "$SRC/config/theme-window-${THEME_SIZE}.txt"                    "$THEME_DIR/theme.txt"
+        cp "$SRC/backgrounds/backgrounds/background-window.jpg"            "$THEME_DIR/background.jpg"
+        cp -r "$SRC/assets/assets-icons/icons-${THEME_SIZE}"               "$THEME_DIR/icons"
+        cp "$SRC/assets/assets-other/other-${THEME_SIZE}/select_"{e,c,w}.png "$THEME_DIR/"
+        cp "$SRC/assets/assets-other/other-${THEME_SIZE}/window.png"       "$THEME_DIR/info.png"
+        rm -rf "$SRC"
 
-# Tema Particle-window
-GRUB_BACKGROUND="/boot/grub/themes/Particle-window/background.jpg"
-GRUB_THEME="/boot/grub/themes/Particle-window/theme.txt"
+        if [[ "$GRUB_RES" != "auto" ]]; then
+            sed -i "s/^GRUB_GFXMODE=.*/GRUB_GFXMODE=${GRUB_RES},auto/" /etc/default/grub
+        fi
+        cat >> /etc/default/grub << EOF
 
+# Tema Particle-window (en /boot: GRUB no puede leer la raíz cifrada)
+GRUB_BACKGROUND="${THEME_DIR}/background.jpg"
+GRUB_THEME="${THEME_DIR}/theme.txt"
 EOF
-
-    git clone https://github.com/yeyushengfan258/Particle-grub-theme.git /tmp/particle-theme
-    (cd /tmp/particle-theme && ./install.sh -b -t window -s "$THEME_SIZE")
-    rm -rf /tmp/particle-theme
+    else
+        echo "AVISO: no se pudo descargar el tema de GRUB; se queda el menú por defecto."
+    fi
 fi
 
 grub-mkconfig -o /boot/grub/grub.cfg
