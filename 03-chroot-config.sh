@@ -142,12 +142,13 @@ if [[ "$GRUB_THEME_YN" =~ ^[sS]$ ]]; then
     cat >> /etc/default/grub << EOF
 
 # Tema Particle-window
-GRUB_BACKGROUND="/usr/share/grub/themes/Particle-window/background.jpg"
-GRUB_THEME="/usr/share/grub/themes/Particle-window/theme.txt"
+GRUB_BACKGROUND="/boot/grub/themes/Particle-window/background.jpg"
+GRUB_THEME="/boot/grub/themes/Particle-window/theme.txt"
+
 EOF
 
     git clone https://github.com/yeyushengfan258/Particle-grub-theme.git /tmp/particle-theme
-    (cd /tmp/particle-theme && ./install.sh -t window -s "$THEME_SIZE")
+    (cd /tmp/particle-theme && ./install.sh -b -t window -s "$THEME_SIZE")
     rm -rf /tmp/particle-theme
 fi
 
